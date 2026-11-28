@@ -21,6 +21,7 @@ password and manage their profile here. The other platform sites send visitors h
 | `/sign-in/recovery` | Sign in with the password and a one-time recovery code when the second factor is lost |
 | `/sign-up` | Create an account (email or Google) |
 | `/confirm-email` | Confirm an email address from the link in the message |
+| `/confirm-second-factor` | Confirm the first second factor of a super administrator from the link in the message |
 | `/forgot-password`, `/reset-password` | Ask for and complete a password reset |
 | `/google-link` | Confirm the account when signing in with Google |
 | `/setup` | Finish sign-up from a token link |

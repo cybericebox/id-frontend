@@ -129,4 +129,31 @@ describe("SecondFactorRequiredScreen", () => {
     expect(host.querySelector("#second-factor-passkey-name")!.getAttribute("aria-invalid")).toBe("true")
     expect(post).not.toHaveBeenCalled()
   })
+
+  it("holds the first factor for the mail link: waits, resends, continues once it is active", async () => {
+    vi.useFakeTimers()
+    try {
+      const held = { Kind: "totp", Email: "r***@example.test", ExpiresAt: new Date(Date.now() + 3_600_000).toISOString(), ResendAvailableAt: new Date(Date.now() - 1000).toISOString() }
+      await render({ ...pending, HasPassword: false })
+      expect(host.querySelector("#second-factor-password")).toBeNull()
+      post.mockResolvedValueOnce({ Secret: "ABCDEFGH", URI: "otpauth://totp/x" })
+      await click(button(t("secondFactorRequired.totpStart")))
+      expect(post).toHaveBeenCalledWith("/api/auth/totp/begin", {})
+      await type(host.querySelector<HTMLInputElement>("#second-factor-code")!, "123456")
+      post.mockResolvedValueOnce({ RecoveryCodes: [], Pending: held })
+      await act(async () => { host.querySelector("form")!.requestSubmit() })
+      expect(document.body.textContent).toContain("r***@example.test")
+      expect(assign).not.toHaveBeenCalled()
+
+      post.mockResolvedValueOnce({ Pending: { ...held, ResendAvailableAt: new Date(Date.now() + 60_000).toISOString() } })
+      await click(button(t("mail.resend")))
+      expect(post).toHaveBeenCalledWith("/api/auth/second-factor/resend", undefined)
+
+      get.mockImplementation(async (path: string) => (path === "/api/auth/second-factor" ? { ...pending, EnrolmentRequired: false, HasSecondFactor: true, Pending: null } : { Email: "root@example.test" }))
+      await act(async () => { await vi.advanceTimersByTimeAsync(5100) })
+      expect(assign).toHaveBeenCalledWith(RETURN)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

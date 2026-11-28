@@ -13,11 +13,32 @@ export const LAST_FACTOR = 23806
 export const STEP_UP_FAILED = 23808
 export const STEP_UP_METHOD_NOT_ALLOWED = 23809
 export const TOTP_CODE_USED = 23811
+export const CONFIRM_LINK_INVALID = 23813
+export const CONFIRM_LINK_EXPIRED = 23814
+export const NOTHING_TO_CONFIRM = 23815
+/** The authenticator secret changed while the first factor waited for its mail link: the setup starts again. */
+export const TOTP_SECRET_CHANGED = 5
 export const WRONG_PASSWORD = 20410
 export const REAUTH_REQUIRED = 60429
 
 /** How a step-up (or the session behind it) was confirmed. */
 export type StepUpMethod = "passkey" | "totp" | "password" | "recent-sign-in" | "recovery-code"
+
+/** The first factor of a super administrator that waits for the link mailed to the account (it counts only once the link is opened). */
+export interface PendingFactor {
+  Kind: "totp" | "passkey"
+  /** the address the link went to, masked (a***@example.org) */
+  Email: string
+  ExpiresAt: string
+  /** When a new link may be asked for; null when the limit of mails is used up. */
+  ResendAvailableAt: string | null
+}
+
+/** What adding a factor answers: the recovery codes (first factor, activated at once) or Pending (held for the mail link). */
+export interface FactorResult {
+  RecoveryCodes: string[]
+  Pending: PendingFactor | null
+}
 
 /** GET /api/auth/second-factor. */
 export interface SecondFactorStatus {
@@ -29,6 +50,10 @@ export interface SecondFactorStatus {
   HasSecondFactor: boolean
   /** A platform super administrator without a factor: every route but the enrolment answers 403 until one is set up. */
   EnrolmentRequired?: boolean
+  /** The account has a password, so the enrolment asks for it (otherwise a recent sign-in counts). */
+  HasPassword?: boolean
+  /** The first factor of this session that waits for the mail link; null when none. */
+  Pending?: PendingFactor | null
   /** The step-up of this session while it is fresh; null otherwise. */
   StepUpMethod: StepUpMethod | null
   StepUpExpiresAt: string | null
@@ -76,14 +101,19 @@ export async function afterSignInUrl(url: string): Promise<string> {
  * Returns the recovery codes: 10 when this is the first second factor of the account, [] otherwise.
  */
 export async function registerPasskey(name: string, currentPassword?: string): Promise<string[]> {
+  return (await registerPasskeyFactor(name, currentPassword)).RecoveryCodes
+}
+
+/** Like registerPasskey, but also tells when the factor is held for the mail link (Pending) instead of activated. */
+export async function registerPasskeyFactor(name: string, currentPassword?: string): Promise<FactorResult> {
   const ceremony = await apiPost<PasskeyCeremony>("/api/auth/passkeys/registration/begin", currentPassword ? { CurrentPassword: currentPassword } : {})
   const credential = await createPasskey(ceremony.Options)
-  const data = await apiPost<{ RecoveryCodes?: string[] | null } | undefined>("/api/auth/passkeys/registration/finish", {
+  const data = await apiPost<{ RecoveryCodes?: string[] | null; Pending?: PendingFactor | null } | undefined>("/api/auth/passkeys/registration/finish", {
     CeremonyID: ceremony.CeremonyID,
     Name: name,
     Credential: credential,
   })
-  return data?.RecoveryCodes ?? []
+  return { RecoveryCodes: data?.RecoveryCodes ?? [], Pending: data?.Pending ?? null }
 }
 
 /** N25: a new secret. The first factor confirms with the current password (or a fresh step-up). */
@@ -93,8 +123,28 @@ export function beginTotp(currentPassword?: string): Promise<TotpEnrolment> {
 
 /** N26: the first code. Returns the 10 recovery codes for the first factor, [] for a further one. */
 export async function finishTotp(code: string): Promise<string[]> {
-  const data = await apiPost<{ RecoveryCodes: string[] | null }>("/api/auth/totp/finish", { Code: code })
-  return data?.RecoveryCodes ?? []
+  return (await finishTotpFactor(code)).RecoveryCodes
+}
+
+/** Like finishTotp, but also tells when the factor is held for the mail link (Pending, no codes yet). */
+export async function finishTotpFactor(code: string): Promise<FactorResult> {
+  const data = await apiPost<{ RecoveryCodes?: string[] | null; Pending?: PendingFactor | null } | undefined>("/api/auth/totp/finish", { Code: code })
+  return { RecoveryCodes: data?.RecoveryCodes ?? [], Pending: data?.Pending ?? null }
+}
+
+/**
+ * Confirms the held first factor with the token of the mailed link (same session). Returns the factor and its recovery
+ * codes, shown once. A dead session (401) is thrown, not redirected: the link must survive the sign-in round trip.
+ */
+export async function confirmSecondFactor(token: string): Promise<{ Kind: string; RecoveryCodes: string[] }> {
+  const data = await apiPost<{ Kind?: string; RecoveryCodes?: string[] | null } | undefined>("/api/auth/second-factor/confirm", { Token: token }, undefined, { required: false })
+  return { Kind: data?.Kind ?? "", RecoveryCodes: data?.RecoveryCodes ?? [] }
+}
+
+/** Mails a new link (the previous one stops working); at most once a minute, 5 mails per held factor. */
+export async function resendSecondFactorMail(): Promise<PendingFactor | null> {
+  const data = await apiPost<{ Pending?: PendingFactor | null } | undefined>("/api/auth/second-factor/resend", undefined)
+  return data?.Pending ?? null
 }
 
 /** N27: needs a step-up made with a factor or a recovery code. */

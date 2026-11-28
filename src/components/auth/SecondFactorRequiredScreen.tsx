@@ -8,11 +8,14 @@ import {
   REAUTH_REQUIRED,
   TOTP_CODE_USED,
   TOTP_INVALID_CODE,
+  TOTP_SECRET_CHANGED,
   WRONG_PASSWORD,
   beginTotp,
-  finishTotp,
+  finishTotpFactor,
   getSecondFactorStatus,
-  registerPasskey,
+  registerPasskeyFactor,
+  type FactorResult,
+  type PendingFactor,
   type SecondFactorStatus,
   type TotpEnrolment,
 } from "@/api/secondFactor"
@@ -34,6 +37,7 @@ import { cleanTotpCode, groupSecret, TOTP_DIGITS } from "@/lib/stepUp"
 import { useUrlParams } from "@/lib/useUrlParams"
 import { AuthLayout } from "./AuthLayout"
 import { AuthDivider, AuthHeading, AuthPane, inlineLinkClass } from "./parts"
+import { SecondFactorPending } from "./SecondFactorPending"
 
 const NAME_MAX = 64
 
@@ -63,7 +67,8 @@ export function SecondFactorRequiredScreen() {
       // without a session the api client goes to sign-in and comes back here
       const [status, me] = await Promise.all([getSecondFactorStatus(), apiGet<Me>("/api/auth/me")])
       // nothing to enrol (a factor exists, or the account is no super administrator): straight on
-      if (!status.EnrolmentRequired) { leave(); return }
+      if (!status.EnrolmentRequired && !status.Pending) { leave(); return }
+      setPending(status.Pending ?? null)
       setData({ status, email: me.Email })
       setLoadError(null)
     } catch (err) {
@@ -72,6 +77,12 @@ export function SecondFactorRequiredScreen() {
   }, [leave])
   // wait for the URL (return_to) before the first read: leaving needs it
   useEffect(() => { if (params !== null) void load() }, [params === null, load]) // eslint-disable-line @eslint-react/exhaustive-deps
+
+  // The first factor waits for the mail link (super administrators): the "check your mailbox" step.
+  const [pending, setPending] = useState<PendingFactor | null>(null)
+  const [restartNote, setRestartNote] = useState<string | null>(null)
+  const restart = useCallback((note?: string) => { setPending(null); setRestartNote(note ?? null) }, [])
+  const hasPassword = data?.status.HasPassword !== false
 
   const [password, setPassword] = useState("")
   const [passwordError, setPasswordError] = useState<string | null>(null)
@@ -105,8 +116,10 @@ export function SecondFactorRequiredScreen() {
     if (message) setPasswordError(message)
     else setForm(localizedError(err))
   }
-  const factorAdded = (recovery: string[]) => {
-    if (recovery.length > 0) setCodes(recovery)
+  const factorAdded = (result: FactorResult) => {
+    setRestartNote(null)
+    if (result.Pending) setPending(result.Pending)
+    else if (result.RecoveryCodes.length > 0) setCodes(result.RecoveryCodes)
     else leave()
   }
 
@@ -115,7 +128,7 @@ export function SecondFactorRequiredScreen() {
     setTotpError(null)
     setPasswordError(null)
     try {
-      const next = await beginTotp(password || undefined)
+      const next = await beginTotp(hasPassword ? password || undefined : undefined)
       setCode("")
       setCodeError(null)
       setScanError(null)
@@ -133,11 +146,17 @@ export function SecondFactorRequiredScreen() {
     setScanError(null)
     setCodeError(null)
     try {
-      const recovery = await finishTotp(code)
+      const result = await finishTotpFactor(code)
       setEnrolment(null)
       setCode("")
-      factorAdded(recovery)
+      factorAdded(result)
     } catch (err) {
+      if (err instanceof ApiError && err.code === TOTP_SECRET_CHANGED) {
+        setEnrolment(null)
+        setCode("")
+        setRestartNote(t("secondFactorRequired.secretChanged"))
+        return
+      }
       const message = fieldErrorMessage(err, [TOTP_INVALID_CODE, TOTP_CODE_USED])
       if (message) setCodeError(message)
       else setScanError(localizedError(err))
@@ -164,7 +183,7 @@ export function SecondFactorRequiredScreen() {
     setPasswordError(null)
     setNameError(null)
     try {
-      factorAdded(await registerPasskey(trimmed, password || undefined))
+      factorAdded(await registerPasskeyFactor(trimmed, hasPassword ? password || undefined : undefined))
     } catch (err) {
       if (isPasskeyDismissed(err)) setPasskeyError(t("profile.passkeys.cancelled"))
       else fail(err, setPasskeyError)
@@ -173,7 +192,9 @@ export function SecondFactorRequiredScreen() {
     }
   }
 
-  const heading = <AuthHeading title={t("secondFactorRequired.title")} subtitle={t("secondFactorRequired.subtitle")} />
+  const heading = pending
+    ? <AuthHeading title={t("secondFactorRequired.pendingTitle")} />
+    : <AuthHeading title={t("secondFactorRequired.title")} subtitle={t("secondFactorRequired.subtitle")} />
 
   return (
     <AuthLayout variant="signin">
@@ -184,6 +205,14 @@ export function SecondFactorRequiredScreen() {
             <LoadingArea label={t("common.loading")} />
           ) : data === null ? (
             <LoadError message={t("secondFactorRequired.loadError")} error={loadError} onRetry={() => { setLoadError(null); void load() }} />
+          ) : pending ? (
+            <SecondFactorPending
+              pending={pending}
+              onChange={setPending}
+              onActive={leave}
+              onGone={() => restart(t("secondFactorRequired.pendingGone"))}
+              onRestart={() => restart()}
+            />
           ) : enrolment ? (
             <form className="flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); if (!scanBusy) void finishScan() }}>
               <div>
@@ -233,14 +262,17 @@ export function SecondFactorRequiredScreen() {
             </form>
           ) : (
             <div className="flex flex-col gap-4">
-              <ReauthPasswordField
-                id="second-factor-password"
-                hint={t("secondFactorRequired.passwordHint")}
-                value={password}
-                error={passwordError}
-                disabled={busy}
-                onChange={(value) => { setPassword(value); setPasswordError(null) }}
-              />
+              {restartNote && <FormError message={restartNote} />}
+              {hasPassword && (
+                <ReauthPasswordField
+                  id="second-factor-password"
+                  hint={t("secondFactorRequired.passwordHint")}
+                  value={password}
+                  error={passwordError}
+                  disabled={busy}
+                  onChange={(value) => { setPassword(value); setPasswordError(null) }}
+                />
+              )}
               <div className="space-y-2">
                 <Button type="button" className="w-full" busy={totpBusy} busyLabel={t("common.busy.preparingSetup")} disabled={busy} onClick={() => void startTotp()}>
                   {t("secondFactorRequired.totpStart")}
