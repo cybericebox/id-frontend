@@ -549,7 +549,7 @@
   "secondFactorRequired.loadError": "Could not load the second-factor status",
   "meta.confirmSecondFactor": "Confirm the second factor",
   "secondFactorRequired.pendingTitle": "Check your mailbox",
-  "secondFactorRequired.pendingBody": "We sent a confirmation link to {email}. Open it in this browser to finish the setup.",
+  "secondFactorRequired.pendingBody": "We sent a confirmation link to {email}. The link works only in this browser: open it here, not on another device or in another browser.",
   "secondFactorRequired.pendingWaiting": "Waiting for the link to be opened…",
   "secondFactorRequired.pendingExpired": "The link has expired. Send a new one.",
   "secondFactorRequired.pendingLimit": "The limit of emails for this setup is used up. Start the setup again.",

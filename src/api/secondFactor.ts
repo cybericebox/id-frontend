@@ -16,8 +16,8 @@ export const TOTP_CODE_USED = 23811
 export const CONFIRM_LINK_INVALID = 23813
 export const CONFIRM_LINK_EXPIRED = 23814
 export const NOTHING_TO_CONFIRM = 23815
-/** The authenticator secret changed while the first factor waited for its mail link: the setup starts again. */
-export const TOTP_SECRET_CHANGED = 5
+/** The authenticator secret was replaced while the first factor waited for its mail link: the setup starts again. */
+export const TOTP_SECRET_CHANGED = TOTP_SETUP_EXPIRED
 export const WRONG_PASSWORD = 20410
 export const REAUTH_REQUIRED = 60429
 

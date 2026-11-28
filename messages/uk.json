@@ -549,7 +549,7 @@
   "secondFactorRequired.loadError": "Не вдалося завантажити стан другого фактора",
   "meta.confirmSecondFactor": "Підтвердження другого фактора",
   "secondFactorRequired.pendingTitle": "Перевірте пошту",
-  "secondFactorRequired.pendingBody": "Ми надіслали посилання для підтвердження на {email}. Відкрийте його в цьому браузері, щоб завершити налаштування.",
+  "secondFactorRequired.pendingBody": "Ми надіслали посилання для підтвердження на {email}. Посилання працює лише в цьому браузері: відкрийте його тут, а не на іншому пристрої чи в іншому браузері.",
   "secondFactorRequired.pendingWaiting": "Чекаємо, поки ви відкриєте посилання…",
   "secondFactorRequired.pendingExpired": "Термін дії посилання минув. Надішліть нове.",
   "secondFactorRequired.pendingLimit": "Ліміт листів для цього налаштування вичерпано. Почніть налаштування заново.",
