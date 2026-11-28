@@ -8,6 +8,7 @@ vi.mock("@/lib/passkey", async (orig) => ({ ...(await orig<typeof import("@/lib/
 
 import { ApiError } from "./client"
 import {
+  afterSignInUrl,
   beginTotp,
   finishTotp,
   regenerateRecoveryCodes,
@@ -118,5 +119,19 @@ describe("second-factor calls", () => {
     expect((err as ApiError).code).toBe(53807)
     expect(replace).not.toHaveBeenCalled()
     expect(calls[0].body).toEqual({ Email: "a@b.c", Password: "pw", Code: "AAAA-BBBB-CCCC", RecaptchaToken: "none" })
+  })
+
+  it("a sign-in goes to the enrolment screen while the account must still set up a second factor", async () => {
+    answers.push(json({ EnrolmentRequired: true }))
+    expect(await afterSignInUrl("https://admin.cybericebox.local/users")).toBe(
+      "/second-factor/?return_to=" + encodeURIComponent("https://admin.cybericebox.local/users"),
+    )
+    expect(calls.map((c) => [c.method, path(c)])).toEqual([["GET", "/api/auth/second-factor"]])
+  })
+
+  it("a sign-in keeps its target without a pending enrolment or when the status cannot be read", async () => {
+    answers.push(json({ EnrolmentRequired: false }), json({ code: 50000 }, 500))
+    expect(await afterSignInUrl("https://admin.cybericebox.local/")).toBe("https://admin.cybericebox.local/")
+    expect(await afterSignInUrl("https://admin.cybericebox.local/")).toBe("https://admin.cybericebox.local/")
   })
 })

@@ -5,7 +5,7 @@ import { useForm, type SubmitHandler } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import * as z from "zod"
 
-import { signInWithRecoveryCode } from "@/api/secondFactor"
+import { afterSignInUrl, signInWithRecoveryCode } from "@/api/secondFactor"
 import { Button } from "@/components/ui/button"
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form"
 import { FormError, reportFormError } from "@/components/ui/form-error"
@@ -63,7 +63,7 @@ export function RecoverySignInScreen() {
         Redirect: returnTo || securityTab,
       })
       // The button stays busy while the browser navigates.
-      window.location.assign(redirect || safeReturnTo(returnTo || undefined, securityTab))
+      window.location.assign(await afterSignInUrl(redirect || safeReturnTo(returnTo || undefined, securityTab)))
     } catch (err) {
       reportFormError(err, setFormError)
       setBusy(false)

@@ -31,6 +31,7 @@ import { safeReturnTo } from "@/lib/auth"
 import { apiDelete, apiGet, apiPost } from "@/api/client"
 import { googleHint, googleStartUrl } from "@/lib/googleStart"
 import { signInWithPasskey } from "@/api/passkeySignIn"
+import { afterSignInUrl } from "@/api/secondFactor"
 import { conditionalPasskeysAvailable, isPasskeyDismissed, passkeysSupported } from "@/lib/passkey"
 import { localizedError } from "@/i18n/apiError"
 import { KeyRound } from "lucide-react"
@@ -67,9 +68,10 @@ export function SignInScreen() {
   const [passkeyReady, setPasskeyReady] = useState(false)
   const [passkeyBusy, setPasskeyBusy] = useState(false)
   const conditionalRef = useRef<AbortController | null>(null)
-  const finishPasskey = (redirectUrl: string) => {
+  const finishPasskey = async (redirectUrl: string) => {
     // The button stays busy while the browser navigates: a second click would open a second session.
-    window.location.assign(redirectUrl || safeReturnTo(returnTo || undefined))
+    // A super administrator without a second factor goes to the enrolment screen first.
+    window.location.assign(await afterSignInUrl(redirectUrl || safeReturnTo(returnTo || undefined)))
   }
   useEffect(() => {
     if (params === null || !passkeysSupported()) return
@@ -81,7 +83,7 @@ export function SignInScreen() {
       // Opportunistic: nothing is shown unless the person actually used a key and the backend refused it.
       let used = false
       try {
-        finishPasskey(await signInWithPasskey({ returnTo: returnTo || undefined, conditional: true, signal: controller.signal, onAssertion: () => { used = true } }))
+        await finishPasskey(await signInWithPasskey({ returnTo: returnTo || undefined, conditional: true, signal: controller.signal, onAssertion: () => { used = true } }))
       } catch (err) {
         if (used && !controller.signal.aborted) setFormError(localizedError(err))
       }
@@ -97,7 +99,7 @@ export function SignInScreen() {
     setFormError(null)
     setPasskeyBusy(true)
     try {
-      finishPasskey(await signInWithPasskey({ returnTo: returnTo || undefined }))
+      await finishPasskey(await signInWithPasskey({ returnTo: returnTo || undefined }))
     } catch (err) {
       if (!isPasskeyDismissed(err)) setFormError(localizedError(err))
       setPasskeyBusy(false)
@@ -188,7 +190,7 @@ export function SignInScreen() {
       )
 
       // The button stays busy while the browser navigates: a second click would open a second session.
-      window.location.assign(RedirectURL || safeReturnTo(returnTo || undefined))
+      window.location.assign(await afterSignInUrl(RedirectURL || safeReturnTo(returnTo || undefined)))
     } catch (err) {
       // Localized by the error's stable code (Status.Code), not the English message.
       reportFieldOrFormError(err, setFormError, form.setError, { 20426: "Email" })
