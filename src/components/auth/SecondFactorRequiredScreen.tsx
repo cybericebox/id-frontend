@@ -211,7 +211,7 @@ export function SecondFactorRequiredScreen() {
               onChange={setPending}
               onActive={leave}
               onGone={() => restart(t("secondFactorRequired.pendingGone"))}
-              onRestart={() => restart()}
+              onRestart={restart}
             />
           ) : enrolment ? (
             <form className="flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); if (!scanBusy) void finishScan() }}>

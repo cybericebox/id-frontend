@@ -44,6 +44,23 @@ describe("ConfirmSecondFactorScreen", () => {
     expect(document.body.textContent).toContain("AAAAAAAAAAAA")
   })
 
+  it("drops the token from the address before the first request", async () => {
+    const order: string[] = []
+    const replaceState = vi.spyOn(window.history, "replaceState").mockImplementation(() => { order.push("replace") })
+    get.mockImplementation(async () => { order.push("request"); return {} })
+    await render()
+    replaceState.mockRestore()
+    expect(order.slice(0, 2)).toEqual(["replace", "request"])
+  })
+
+  it("a used-up mail limit offers a new setup", async () => {
+    get.mockResolvedValue({})
+    post.mockRejectedValueOnce(new ApiError(400, {}, "limit", undefined, 23816))
+    await render()
+    await act(async () => { button(t("confirmSecondFactor.confirm"))!.click() })
+    expect(document.body.textContent).toContain(t("confirmSecondFactor.restart"))
+  })
+
   it("an expired link offers a new setup", async () => {
     get.mockResolvedValue({})
     post.mockRejectedValueOnce(new ApiError(400, {}, "expired", undefined, 23814))

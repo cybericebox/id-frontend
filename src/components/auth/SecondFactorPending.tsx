@@ -2,7 +2,8 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react"
 
-import { getSecondFactorStatus, resendSecondFactorMail, type PendingFactor } from "@/api/secondFactor"
+import { ApiError } from "@/api/client"
+import { CONFIRM_MAIL_LIMIT, getSecondFactorStatus, resendSecondFactorMail, type PendingFactor } from "@/api/secondFactor"
 import { Button } from "@/components/ui/button"
 import { LoadingArea } from "@/components/ui/spinner"
 import { t } from "@/i18n/t"
@@ -26,7 +27,7 @@ export function SecondFactorPending({
   onChange: (next: PendingFactor) => void
   onActive: () => void
   onGone: () => void
-  onRestart: () => void
+  onRestart: (note?: string) => void
 }) {
   const [now, setNow] = useState(() => Date.now())
   const busyRef = useRef(false)
@@ -59,12 +60,19 @@ export function SecondFactorPending({
   }, [poll])
 
   const resend = useCallback(async () => {
-    const next = await resendSecondFactorMail()
+    let next
+    try {
+      next = await resendSecondFactorMail()
+    } catch (err) {
+      // the limit of mails is used up: only a new setup helps
+      if (err instanceof ApiError && err.code === CONFIRM_MAIL_LIMIT) { onRestart(t("secondFactorRequired.pendingLimit")); return }
+      throw err
+    }
     if (next) {
       onChange(next)
       if (next.ResendAvailableAt) return Math.max(1, Math.ceil((Date.parse(next.ResendAvailableAt) - Date.now()) / 1000))
     }
-  }, [onChange])
+  }, [onChange, onRestart])
 
   const expired = Date.parse(pending.ExpiresAt) <= now
   const wait = pending.ResendAvailableAt ? Math.max(0, Math.ceil((Date.parse(pending.ResendAvailableAt) - now) / 1000)) : 0
@@ -84,7 +92,7 @@ export function SecondFactorPending({
       ) : (
         <p role="status" className="text-sm text-dim">{t("secondFactorRequired.pendingLimit")}</p>
       )}
-      <Button type="button" variant="outline" className="w-full" onClick={onRestart}>
+      <Button type="button" variant="outline" className="w-full" onClick={() => onRestart()}>
         {t("secondFactorRequired.restart")}
       </Button>
     </div>

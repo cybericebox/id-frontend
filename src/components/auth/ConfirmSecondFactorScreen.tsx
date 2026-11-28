@@ -8,6 +8,7 @@ import { ApiError, apiGet } from "@/api/client"
 import {
   CONFIRM_LINK_EXPIRED,
   CONFIRM_LINK_INVALID,
+  CONFIRM_MAIL_LIMIT,
   NOTHING_TO_CONFIRM,
   TOTP_SECRET_CHANGED,
   confirmSecondFactor,
@@ -33,7 +34,7 @@ type State =
   | { kind: "error"; message: string; restart: boolean }
 
 // Codes after which only a new setup helps; the others (too many tries, network) keep the button to try again.
-const RESTART_CODES = [CONFIRM_LINK_INVALID, CONFIRM_LINK_EXPIRED, NOTHING_TO_CONFIRM, TOTP_SECRET_CHANGED]
+const RESTART_CODES = [CONFIRM_LINK_INVALID, CONFIRM_LINK_EXPIRED, NOTHING_TO_CONFIRM, CONFIRM_MAIL_LIMIT, TOTP_SECRET_CHANGED]
 
 /**
  * /confirm-second-factor?token=: the link mailed for the first second factor of a super administrator. The token is read
@@ -58,6 +59,8 @@ export function ConfirmSecondFactorScreen() {
   // Without a session the link goes through sign-in first (the setup of this session is the thing it confirms).
   useEffect(() => {
     if (!token) return
+    // The token leaves the address and the history entry before any request is sent (it never reaches a log or a Referer).
+    window.history.replaceState(window.history.state, "", window.location.pathname)
     let alive = true
     getSecondFactorStatus({ required: false, retry: false })
       .then(() => { if (alive) setChecked(true) })
