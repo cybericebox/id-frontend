@@ -538,5 +538,13 @@
   "recoverySignIn.backText": "Маєте другий фактор?",
   "totp.qrUnavailable": "Не вдалося намалювати QR-код: введіть ключ нижче в застосунку.",
   "recoveryCodes.closeHint": "Позначте пункт, щоб закрити це вікно.",
-  "recoveryCodes.clipboardNote": "Скопійовані коди лишаються в буфері обміну: очистьте його, коли збережете їх."
+  "recoveryCodes.clipboardNote": "Скопійовані коди лишаються в буфері обміну: очистьте його, коли збережете їх.",
+  "meta.secondFactorRequired": "Обовʼязковий другий фактор",
+  "secondFactorRequired.title": "Налаштуйте другий фактор",
+  "secondFactorRequired.subtitle": "Для цього облікового запису другий фактор обовʼязковий. Оберіть, як підтверджуватимете, що це ви, а потім збережіть коди відновлення.",
+  "secondFactorRequired.passwordHint": "Введіть поточний пароль для підтвердження. Якщо в облікового запису немає пароля, залиште поле порожнім.",
+  "secondFactorRequired.totpStart": "Налаштувати застосунок-автентифікатор",
+  "secondFactorRequired.or": "або",
+  "secondFactorRequired.back": "Обрати інший спосіб",
+  "secondFactorRequired.loadError": "Не вдалося завантажити стан другого фактора"
 }

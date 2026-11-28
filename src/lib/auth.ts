@@ -16,6 +16,7 @@
 
 import { hosts } from "@/lib/hosts"
 import { apiGet, ApiError } from "@/api/client"
+import { afterSignInUrl } from "@/api/secondFactor"
 import { COOKIE_RETURN_TO } from "@/lib/storageKeys"
 
 // ---------------------------------------------------------------------------
@@ -130,7 +131,8 @@ export function rememberReturnTo(returnTo?: string): void {
 export async function redirectIfAuthed(returnTo?: string): Promise<boolean> {
   const me = await fetchMe()
   if (!me) return false
-  const dest = safeReturnTo(returnTo)
+  // already signed in without the required second factor: the enrolment screen first
+  const dest = await afterSignInUrl(safeReturnTo(returnTo))
   window.location.href = dest
   return true
 }

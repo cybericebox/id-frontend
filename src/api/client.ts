@@ -50,6 +50,11 @@ export type ApiOptions = { required?: boolean; retry?: boolean }
 // never sent to the sign-in page: the caller asks for the confirmation and repeats the request.
 export const STEP_UP_REQUIRED = 53801
 
+// SECOND_FACTOR_ENROLMENT_REQUIRED (HTTP 403): a platform super administrator has no second factor yet, so every route but
+// the enrolment refuses. Any such answer sends the browser to the enrolment screen and back (redirectToEnrolment).
+export const SECOND_FACTOR_ENROLMENT_REQUIRED = 63812
+const ENROLMENT_PATH = "/second-factor"
+
 // portless strips the port from a URL and forces https:, matching the backend's
 // expectations for return_to (port-free, https-only). Returns the input unchanged
 // in non-browser contexts (SSR/static export safety).
@@ -83,6 +88,15 @@ function writeReturnToCookie(): void {
 function redirectToSignInPage(signInUrl: string | null): void {
   if (typeof window === "undefined") return
   window.location.replace(signInUrl || portless(window.location.origin) + "/sign-in/")
+}
+
+// redirectToEnrolment sends the browser to the forced second-factor screen, which returns to the current page. Inlined
+// here (like redirectToSignInPage) so the client stays free of other modules. It does nothing on the screen itself.
+function redirectToEnrolment(): boolean {
+  if (typeof window === "undefined") return false
+  if (window.location.pathname.replace(/\/+$/, "") === ENROLMENT_PATH) return false
+  window.location.replace(`${ENROLMENT_PATH}/?return_to=${encodeURIComponent(portless(window.location.href))}`)
+  return true
 }
 
 async function request<T>(
@@ -139,6 +153,12 @@ async function request<T>(
   if (res.status === 401 && (opts.required ?? true) && code401 !== STEP_UP_REQUIRED) {
     writeReturnToCookie()
     redirectToSignInPage(res.headers.get("X-Sign-In-URL"))
+    return new Promise<never>(() => {})
+  }
+
+  // A super administrator without a second factor: the one enrolment screen, then back here. The promise never resolves.
+  if (res.status === 403 && parsed && typeof parsed === "object"
+    && (parsed as { Status?: { Code?: number } }).Status?.Code === SECOND_FACTOR_ENROLMENT_REQUIRED && redirectToEnrolment()) {
     return new Promise<never>(() => {})
   }
 

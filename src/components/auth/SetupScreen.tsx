@@ -32,6 +32,7 @@ import { shownDocuments } from "@/lib/settings"
 import { AuthHeading, AuthPane, AuthSwitch, GoogleIcon, inlineLinkClass } from "./parts"
 import { t } from "@/i18n/t"
 import { apiPost, apiUrl } from "@/api/client"
+import { afterSignInUrl } from "@/api/secondFactor"
 import { setupDraftKey } from "@/lib/storageKeys"
 import { buildSetupSchema, type SetupValues } from "./setupSchema"
 
@@ -319,7 +320,8 @@ export function SetupScreen() {
       forgetUrlToken()
       // The button stays busy while the browser navigates, so a second click cannot submit the used token again.
       if (RedirectURL) {
-        window.location.assign(RedirectURL)
+        // A super administrator (the setup link of the first account) must enrol a second factor before anything else.
+        window.location.assign(await afterSignInUrl(RedirectURL))
       } else {
         // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- Reload after setup so the new authentication state is read from storage.
         window.location.assign("/profile/")

@@ -54,6 +54,25 @@ describe("api client session check", () => {
     expect(settled).not.toHaveBeenCalled()
   })
 
+  it("a 403 asking for the second-factor enrolment goes to the enrolment screen and back, and never settles", async () => {
+    const body = JSON.stringify({ Status: { Code: 63812, Message: "Set up a passkey or an authenticator app to continue" } })
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(body, { status: 403, headers: { "content-type": "application/json" } })))
+    const settled = vi.fn()
+    void apiGet("/api/users").then(settled, settled)
+    await new Promise((r) => setTimeout(r, 20))
+    expect(replace).toHaveBeenCalledWith("/second-factor/?return_to=" + encodeURIComponent("https://localhost/profile/"))
+    expect(settled).not.toHaveBeenCalled()
+  })
+
+  it("the same 403 on the enrolment screen itself rejects with the code", async () => {
+    vi.stubGlobal("location", { ...window.location, replace, origin: "http://localhost", href: "http://localhost/second-factor/", pathname: "/second-factor/" })
+    const body = JSON.stringify({ Status: { Code: 63812, Message: "x" } })
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(body, { status: 403, headers: { "content-type": "application/json" } })))
+    const err = await apiGet("/api/auth/account").catch((e: unknown) => e)
+    expect((err as ApiError).code).toBe(63812)
+    expect(replace).not.toHaveBeenCalled()
+  })
+
   it("5xx rejects with ApiError carrying the request id", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 503, headers: { "X-Request-ID": "abc-123" } })))
     const err = await apiGet("/api/auth/account").catch((e: unknown) => e)

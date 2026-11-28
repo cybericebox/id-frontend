@@ -19,6 +19,7 @@ import { t } from "@/i18n/t"
 import { LoadingArea } from "@/components/ui/spinner"
 import { LoadError } from "@/components/ui/load-error"
 import { ApiError } from "@/api/client"
+import { afterSignInUrl } from "@/api/secondFactor"
 import { confirmGoogle, declineGoogleLink, getPendingGoogleLink, GOOGLE_PENDING_GONE, sendGoogleConfirmCode, type PendingGoogleLink } from "@/api/googleConfirm"
 import { setSignedHint } from "@/lib/signedHint"
 import { RESEND_COOLDOWN_SECONDS } from "./ResendMail"
@@ -66,9 +67,9 @@ export function GoogleConfirmScreen() {
   const effectiveMode: Mode = hasPassword ? mode : "code"
   const signInHref = `/sign-in${returnTo ? `?return_to=${encodeURIComponent(returnTo)}` : ""}`
 
-  const finish = (redirectUrl: string) => {
+  const finish = async (redirectUrl: string) => {
     // The button stays busy while the browser navigates.
-    window.location.assign(redirectUrl || safeReturnTo(returnTo))
+    window.location.assign(await afterSignInUrl(redirectUrl || safeReturnTo(returnTo)))
   }
 
   // The bot check is mandatory (like every mail request); the backend also limits the pace (60 s between mails, 5 an hour).
@@ -112,7 +113,7 @@ export function GoogleConfirmScreen() {
     try {
       const { RedirectURL } = await confirmGoogle(effectiveMode === "password" ? { Password: password } : { Code: code.trim() })
       setSignedHint()
-      finish(RedirectURL)
+      await finish(RedirectURL)
     } catch (err) {
       if (gone(err)) { setPending("none"); setBusy(false); return }
       const message = fieldErrorMessage(err, effectiveMode === "password" ? [WRONG_PASSWORD] : [WRONG_CODE])

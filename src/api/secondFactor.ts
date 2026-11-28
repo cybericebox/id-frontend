@@ -1,10 +1,10 @@
 // The second factor of the account and the step-up (backend routes N25-N29, access-control design §6.6). The signed-in
 // calls keep the client's default: a dead session (401) goes to sign-in and back, while a 401 STEP_UP_REQUIRED reaches
 // the caller (api/client). Only the recovery sign-in opts out: its 401 is a rejected sign-in, shown on the form.
-import { apiDelete, apiGet, apiPost, STEP_UP_REQUIRED } from "@/api/client"
-import { getPasskey, type PasskeyCeremony } from "@/lib/passkey"
+import { apiDelete, apiGet, apiPost, SECOND_FACTOR_ENROLMENT_REQUIRED, STEP_UP_REQUIRED, type ApiOptions } from "@/api/client"
+import { createPasskey, getPasskey, type PasskeyCeremony } from "@/lib/passkey"
 
-export { STEP_UP_REQUIRED }
+export { SECOND_FACTOR_ENROLMENT_REQUIRED, STEP_UP_REQUIRED }
 
 // Stable codes (messages/errors.*.json, synced from the backend catalog).
 export const TOTP_INVALID_CODE = 23802
@@ -27,6 +27,8 @@ export interface SecondFactorStatus {
   Passkeys: number
   RecoveryCodesLeft: number
   HasSecondFactor: boolean
+  /** A platform super administrator without a factor: every route but the enrolment answers 403 until one is set up. */
+  EnrolmentRequired?: boolean
   /** The step-up of this session while it is fresh; null otherwise. */
   StepUpMethod: StepUpMethod | null
   StepUpExpiresAt: string | null
@@ -45,8 +47,43 @@ export type ConfirmMethod = "totp" | "passkey" | "password"
 /** What the person entered for the chosen method. */
 export type ConfirmInput = { code?: string; password?: string }
 
-export function getSecondFactorStatus(): Promise<SecondFactorStatus> {
-  return apiGet<SecondFactorStatus>("/api/auth/second-factor")
+export function getSecondFactorStatus(opts?: ApiOptions): Promise<SecondFactorStatus> {
+  return opts ? apiGet<SecondFactorStatus>("/api/auth/second-factor", undefined, opts) : apiGet<SecondFactorStatus>("/api/auth/second-factor")
+}
+
+/** The forced-enrolment screen, with the page to continue to afterwards. */
+export function enrolmentUrl(returnTo: string): string {
+  const target = typeof window === "undefined" ? returnTo : new URL(returnTo, window.location.origin).href
+  return `/second-factor/?return_to=${encodeURIComponent(target)}`
+}
+
+/**
+ * Where a fresh sign-in goes: the enrolment screen when the account must set up a second factor first, else `url`.
+ * A failed status read keeps `url` (the enrolment gate still catches the person on the next call).
+ */
+export async function afterSignInUrl(url: string): Promise<string> {
+  try {
+    const status = await getSecondFactorStatus({ required: false, retry: false })
+    if (status?.EnrolmentRequired) return enrolmentUrl(url)
+  } catch {
+    // keep url
+  }
+  return url
+}
+
+/**
+ * Registers a passkey (begin, the browser ceremony, finish). The current password confirms it when the account has one.
+ * Returns the recovery codes: 10 when this is the first second factor of the account, [] otherwise.
+ */
+export async function registerPasskey(name: string, currentPassword?: string): Promise<string[]> {
+  const ceremony = await apiPost<PasskeyCeremony>("/api/auth/passkeys/registration/begin", currentPassword ? { CurrentPassword: currentPassword } : {})
+  const credential = await createPasskey(ceremony.Options)
+  const data = await apiPost<{ RecoveryCodes?: string[] | null } | undefined>("/api/auth/passkeys/registration/finish", {
+    CeremonyID: ceremony.CeremonyID,
+    Name: name,
+    Credential: credential,
+  })
+  return data?.RecoveryCodes ?? []
 }
 
 /** N25: a new secret. The first factor confirms with the current password (or a fresh step-up). */

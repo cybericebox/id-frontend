@@ -538,5 +538,13 @@
   "recoverySignIn.backText": "Have your second factor?",
   "totp.qrUnavailable": "The QR code could not be drawn: enter the key below in the app.",
   "recoveryCodes.closeHint": "Tick the box to close this window.",
-  "recoveryCodes.clipboardNote": "Copied codes stay on the clipboard: clear it once they are saved."
+  "recoveryCodes.clipboardNote": "Copied codes stay on the clipboard: clear it once they are saved.",
+  "meta.secondFactorRequired": "Second factor required",
+  "secondFactorRequired.title": "Set up a second factor",
+  "secondFactorRequired.subtitle": "A second factor is required for this account. Choose how you will confirm it is you when signing in, then save your recovery codes.",
+  "secondFactorRequired.passwordHint": "Enter your current password to confirm. Leave it empty if the account has no password.",
+  "secondFactorRequired.totpStart": "Set up an authenticator app",
+  "secondFactorRequired.or": "or",
+  "secondFactorRequired.back": "Choose another method",
+  "secondFactorRequired.loadError": "Could not load the second-factor status"
 }
